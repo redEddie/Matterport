@@ -6,7 +6,7 @@ import argparse
 import collections
 import os
 import tempfile
-import urllib
+import urllib.request
 
 BASE_URL = 'http://kaldir.vc.cit.tum.de/matterport/'
 RELEASE = 'v1/scans'
@@ -51,11 +51,13 @@ TASK_FILES = {
 
 
 def get_release_scans(release_file):
-    scan_lines = urllib.urlopen(release_file)
+    with urllib.request.urlopen(release_file) as response:
+        scan_lines = response.read().decode('utf-8').splitlines()
     scans = []
     for scan_line in scan_lines:
         scan_id = scan_line.rstrip('\n')
-        scans.append(scan_id)
+        if scan_id:
+            scans.append(scan_id)
     return scans
 
 
@@ -70,11 +72,11 @@ def download_release(release_scans, out_dir, file_types):
 def download_file(url, out_file):
     out_dir = os.path.dirname(out_file)
     if not os.path.isfile(out_file):
-        print '\t' + url + ' > ' + out_file
+        print('\t' + url + ' > ' + out_file)
         fh, out_file_tmp = tempfile.mkstemp(dir=out_dir)
         f = os.fdopen(fh, 'w')
         f.close()
-        urllib.urlretrieve(url, out_file_tmp)
+        urllib.request.urlretrieve(url, out_file_tmp)
         os.rename(out_file_tmp, out_file)
     else:
         print('WARNING: skipping download of existing file ' + out_file)
@@ -101,8 +103,8 @@ def download_task_data(task_data, out_dir):
                 localdir = os.path.dirname(localpath)
                 if not os.path.isdir(localdir):
                     os.makedirs(localdir)
-                    download_file(url, localpath)
-                    print('Downloaded task data ' + task_data_id)
+                download_file(url, localpath)
+                print('Downloaded task data ' + task_data_id)
 
 
 def main():
@@ -125,11 +127,11 @@ def main():
     parser.add_argument('--type', nargs='+', help='specific file types to download. Any of: ' + ','.join(FILETYPES))
     args = parser.parse_args()
 
-    print('By pressing any key to continue you confirm that you have agreed to the MP terms of use as described at:')
+    print('By pressing Enter to continue you confirm that you have agreed to the MP terms of use as described at:')
     print(TOS_URL)
     print('***')
-    print('Press any key to continue, or CTRL-C to exit.')
-    key = raw_input('')
+    print('Press Enter to continue, or CTRL-C to exit.')
+    key = input('')
 
     release_file = BASE_URL + RELEASE + '.txt'
     release_scans = get_release_scans(release_file)
@@ -141,14 +143,14 @@ def main():
             out_dir = os.path.join(args.out_dir, RELEASE_TASKS)
             download_task_data(args.task_data, out_dir)
         else:
-            print('ERROR: Unrecognized task data id: ' + args.task_data)
+            print('ERROR: Unrecognized task data id: ' + str(args.task_data))
         print('Done downloading task_data for ' + str(args.task_data))
-        key = raw_input('Press any key to continue on to main dataset download, or CTRL-C to exit.')
+        key = input('Press Enter to continue on to main dataset download, or CTRL-C to exit.')
 
     # download specific file types?
     if args.type:
         if not set(args.type) & set(FILETYPES):
-            print('ERROR: Invalid file type: ' + file_type)
+            print('ERROR: Invalid file type: ' + str(args.type))
             return
         file_types = args.type
 
@@ -159,17 +161,20 @@ def main():
         else:
             out_dir = os.path.join(args.out_dir, RELEASE, scan_id)
             download_scan(scan_id, out_dir, file_types)
-    elif 'minos' not in args.task_data and args.id == 'ALL' or args.id == 'all':  # download entire release
-        if len(file_types) == len(FILETYPES):
+    elif 'minos' not in args.task_data and (args.id == 'ALL' or args.id == 'all'):  # download entire release
+        if file_types and len(file_types) == len(FILETYPES):
             print('WARNING: You are downloading the entire MP release which requires ' + RELEASE_SIZE + ' of space.')
         else:
             print('WARNING: You are downloading all MP scans of type ' + file_types[0])
         print('Note that existing scan directories will be skipped. Delete partially downloaded directories to re-download.')
         print('***')
-        print('Press any key to continue, or CTRL-C to exit.')
-        key = raw_input('')
+        print('Press Enter to continue, or CTRL-C to exit.')
+        key = input('')
         out_dir = os.path.join(args.out_dir, RELEASE)
         download_release(release_scans, out_dir, file_types)
+
+if __name__ == "__main__": main()
+
 
 if __name__ == "__main__": main()
 
